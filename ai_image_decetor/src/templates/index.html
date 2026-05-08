@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>AI 图片检测器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',sans-serif;background:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
+canvas#bg{position:fixed;inset:0;z-index:0;pointer-events:none;background:#fff}
+
+/* ── 主卡片 ── */
+main{position:relative;z-index:10;width:100%;max-width:640px;padding:1rem}
+.title{text-align:center;margin-bottom:2rem}
+.title h1{font-size:2.6rem;font-weight:900;color:#0f172a;letter-spacing:-.03em;text-shadow:0 4px 12px rgba(255,255,255,.8);margin-bottom:.5rem}
+.title p{color:#64748b;font-weight:500}
+.status-badge{display:inline-flex;align-items:center;gap:.4rem;margin-top:.6rem;padding:.3rem .8rem;border-radius:9999px;font-size:.75rem;font-weight:700;background:rgba(255,255,255,.75);backdrop-filter:blur(8px);border:1px solid #e2e8f0;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.status-badge.ok{color:#16a34a}.status-badge.err{color:#dc2626}.status-badge.loading{color:#94a3b8}
+
+.card{position:relative;border-radius:2.5rem;padding:2.5rem;box-shadow:0 40px 80px -20px rgba(0,0,0,.15),0 0 0 1px rgba(255,255,255,.4)}
+.card-glass-edge{position:absolute;inset:0;border-radius:2.5rem;background:linear-gradient(135deg,rgba(255,255,255,.12),transparent);backdrop-filter:blur(2px);border:1px solid rgba(255,255,255,.7);overflow:hidden;pointer-events:none;box-shadow:inset 0 2px 10px rgba(255,255,255,1),inset 0 -4px 10px rgba(0,0,0,.05)}
+.card-glass-edge::before{content:'';position:absolute;top:0;left:0;width:150%;height:40%;background:linear-gradient(to bottom,rgba(255,255,255,.7),transparent);transform:rotate(-5deg);transform-origin:top left;opacity:.9}
+.card-glass-core{position:absolute;inset:0;border-radius:2.5rem;background:rgba(255,255,255,.72);backdrop-filter:blur(80px);pointer-events:none;-webkit-mask-image:radial-gradient(ellipse at center,#000 40%,transparent 80%);mask-image:radial-gradient(ellipse at center,#000 40%,transparent 80%)}
+.card-body{position:relative;z-index:1}
+
+/* ── 上传区 ── */
+#upload-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:17rem;border-radius:1.5rem;cursor:pointer;transition:.25s;background:rgba(0,0,0,.05);box-shadow:inset 0 10px 25px rgba(0,0,0,.08),inset 0 2px 5px rgba(0,0,0,.05),0 2px 0 rgba(255,255,255,.8);border:1px solid rgba(0,0,0,.1)}
+#upload-zone:hover,#upload-zone.drag{background:rgba(59,130,246,.07);box-shadow:inset 0 10px 30px rgba(59,130,246,.25),inset 0 0 0 2px rgba(59,130,246,.45)}
+.upload-icon{background:linear-gradient(to bottom,#fff,#f1f5f9);box-shadow:0 15px 30px rgba(0,0,0,.1),inset 0 4px 6px rgba(255,255,255,1),inset 0 -4px 6px rgba(0,0,0,.05);border-radius:9999px;padding:1.4rem;margin-bottom:1.2rem;color:#3b82f6;border:1px solid #e2e8f0;transition:.25s}
+#upload-zone:hover .upload-icon{transform:scale(1.06)}
+.upload-icon svg{width:2.2rem;height:2.2rem;display:block}
+#upload-zone p{color:#1e293b;font-weight:700;font-size:1.1rem;margin-bottom:.6rem}
+#upload-zone small{color:#64748b;font-size:.82rem}
+kbd{background:rgba(255,255,255,.9);border:1px solid #cbd5e1;padding:.1rem .4rem;border-radius:.35rem;font-family:monospace;font-size:.78rem;box-shadow:0 2px 0 rgba(200,200,200,.5)}
+#file-input{display:none}
+
+/* ── 预览区 ── */
+#preview-section{display:none}
+.preview-wrap{position:relative;border-radius:1.5rem;overflow:hidden;background:rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.1);box-shadow:inset 0 8px 20px rgba(0,0,0,.15),0 2px 0 rgba(255,255,255,.9);min-height:180px;display:flex;align-items:center;justify-content:center;padding:.75rem}
+#preview-img{max-width:100%;max-height:360px;object-fit:contain;border-radius:.75rem;box-shadow:0 10px 20px rgba(0,0,0,.15)}
+#clear-btn{position:absolute;top:1rem;right:1rem;background:rgba(15,23,42,.75);color:#fff;border:none;border-radius:9999px;width:2rem;height:2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);transition:.2s}
+#clear-btn:hover{background:rgba(15,23,42,.95)}
+#clear-btn svg{width:1.1rem;height:1.1rem}
+
+/* 扫描线 */
+#scan-overlay{display:none;position:absolute;inset:.75rem;border-radius:.75rem;overflow:hidden;background:rgba(15,23,42,.08);backdrop-filter:blur(2px)}
+#scan-line{position:absolute;left:0;width:100%;height:.4rem;background:#60a5fa;box-shadow:0 0 20px 8px rgba(96,165,250,.65);animation:scan 1.8s ease-in-out infinite}
+@keyframes scan{0%{top:0;opacity:0}10%{opacity:1}90%{opacity:1}100%{top:100%;opacity:0}}
+
+/* ── 按钮 ── */
+#detect-btn{width:100%;margin-top:1.25rem;padding:1.2rem;border:none;border-radius:1.25rem;font-size:1.15rem;font-weight:800;color:#fff;background:linear-gradient(to bottom,#60a5fa,#2563eb);box-shadow:0 15px 30px rgba(37,99,235,.4),inset 0 2px 4px rgba(255,255,255,.55),inset 0 -6px 10px rgba(0,0,0,.28),0 0 0 1px rgba(29,78,216,.45);cursor:pointer;transition:.2s;display:flex;align-items:center;justify-content:center;gap:.6rem}
+#detect-btn:active{transform:translateY(.3rem);box-shadow:inset 0 6px 15px rgba(0,0,0,.35)}
+#detect-btn:disabled{opacity:.6;cursor:not-allowed;transform:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin .8s linear infinite}
+
+/* ── 结果卡 ── */
+#result-card{display:none;margin-top:1.25rem;padding:1.5rem;border-radius:1.5rem;border:1px solid;position:relative;overflow:hidden;animation:fadeUp .5s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes fadeUp{from{opacity:0;transform:translateY(1.5rem)}to{opacity:1;transform:translateY(0)}}
+#result-card::before{content:'';position:absolute;top:0;left:0;width:100%;height:50%;background:linear-gradient(to bottom,rgba(255,255,255,.6),transparent);pointer-events:none}
+#result-card.real{background:rgba(240,253,244,.9);border-color:#bbf7d0;box-shadow:0 20px 40px rgba(22,163,74,.09)}
+#result-card.fake{background:rgba(254,242,242,.9);border-color:#fecaca;box-shadow:0 20px 40px rgba(220,38,38,.09)}
+.result-inner{position:relative;z-index:1}
+.result-head{display:flex;align-items:center;gap:1rem;margin-bottom:1.2rem}
+.result-icon{padding:1rem;border-radius:9999px;box-shadow:0 10px 20px rgba(0,0,0,.08),inset 0 2px 5px rgba(255,255,255,.9);flex-shrink:0}
+.result-icon svg{width:1.9rem;height:1.9rem;display:block}
+.result-icon.real{background:linear-gradient(to bottom,#dcfce7,#bbf7d0);color:#16a34a}
+.result-icon.fake{background:linear-gradient(to bottom,#fee2e2,#fecaca);color:#dc2626}
+.result-title{font-size:1.4rem;font-weight:900}.result-title.real{color:#15803d}.result-title.fake{color:#b91c1c}
+.result-sub{font-size:.82rem;color:#64748b;margin-top:.2rem}
+
+/* 概率条 */
+.prob-box{background:rgba(255,255,255,.6);backdrop-filter:blur(8px);border:1px solid #f1f5f9;border-radius:1rem;padding:1.1rem;box-shadow:inset 0 2px 5px rgba(255,255,255,1),0 4px 10px rgba(0,0,0,.03);margin-bottom:1rem;display:flex;flex-direction:column;gap:.75rem}
+.bar-label{display:flex;justify-content:space-between;font-size:.75rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:.35rem}
+.bar-track{height:.6rem;background:rgba(0,0,0,.09);border-radius:9999px;overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.1)}
+.bar-fill{height:100%;border-radius:9999px;width:0;transition:width .9s cubic-bezier(.16,1,.3,1) .2s}
+.bar-fill.real{background:linear-gradient(to right,#4ade80,#10b981)}
+.bar-fill.fake{background:linear-gradient(to right,#fb923c,#ef4444)}
+
+/* 重试按钮 */
+#retry-btn{width:100%;padding:1rem;border-radius:.875rem;border:1px solid #e2e8f0;background:linear-gradient(to bottom,#fff,#f8fafc);color:#334155;font-weight:700;cursor:pointer;box-shadow:0 5px 15px rgba(0,0,0,.05),inset 0 2px 2px rgba(255,255,255,1),inset 0 -2px 4px rgba(0,0,0,.05);transition:.2s;margin-top:.75rem}
+#retry-btn:active{transform:translateY(.2rem)}
+
+footer{text-align:center;color:#94a3b8;font-size:.8rem;margin-top:1.5rem;font-weight:500}
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+
+<main>
+  <div class="title">
+    <h1>AI 图片检测器</h1>
+    <p>智能检测图片是否由生成式 AI 创作</p>
+    <div class="status-badge loading" id="status-badge">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+      <span id="status-text">连接后端中…</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-glass-edge"></div>
+    <div class="card-glass-core"></div>
+    <div class="card-body">
+
+      <!-- 上传区 -->
+      <div id="upload-zone">
+        <input type="file" id="file-input" accept="image/*"/>
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/>
+            <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+          </svg>
+        </div>
+        <p>点击上传，或拖拽图片到这里</p>
+        <small>也可按 <kbd>Ctrl+V</kbd> 粘贴图片 · 支持 JPG / PNG / WebP</small>
+      </div>
+
+      <!-- 预览区 -->
+      <div id="preview-section">
+        <div class="preview-wrap">
+          <img id="preview-img" alt="待检测图片"/>
+          <button id="clear-btn" title="移除图片">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+          <div id="scan-overlay"><div id="scan-line"></div></div>
+        </div>
+
+        <button id="detect-btn">启动检测引擎</button>
+
+        <!-- 结果卡片 -->
+        <div id="result-card">
+          <div class="result-inner">
+            <div class="result-head">
+              <div class="result-icon" id="result-icon">
+                <!-- svg injected by JS -->
+              </div>
+              <div>
+                <div class="result-title" id="result-title"></div>
+                <div class="result-sub" id="result-sub"></div>
+              </div>
+            </div>
+            <div class="prob-box">
+              <div>
+                <div class="bar-label"><span>真实图片概率</span><span id="real-val">-</span></div>
+                <div class="bar-track"><div class="bar-fill real" id="real-bar"></div></div>
+              </div>
+              <div>
+                <div class="bar-label"><span>AI 生成概率</span><span id="fake-val">-</span></div>
+                <div class="bar-track"><div class="bar-fill fake" id="fake-bar"></div></div>
+              </div>
+            </div>
+            <button id="retry-btn">检测另一张图片</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+  <footer>图片仅在本地安全处理，不会上传至任何云端服务器。</footer>
+</main>
+
+<script>
+// ── 粒子背景 ──
+const canvas = document.getElementById('bg');
+const ctx = canvas.getContext('2d');
+let W, H, vp = {x:0,y:0};
+const mouse = {x:0,y:0,active:false,down:false};
+const MAX_Z=1000,FOV=350;
+let parts=[];
+
+function initParts(){
+  parts=[];
+  for(let i=0;i<800;i++){
+    const bx=(Math.random()-.5)*W*3,by=(Math.random()-.5)*H*3;
+    parts.push({bx,by,x:bx,y:by,z:Math.random()*MAX_Z,spd:Math.random()*2+1.5,
+      col:`hsl(${Math.random()*360},85%,60%)`,sz:Math.random()*1.5+.5});
+  }
+}
+function resize(){
+  W=canvas.width=innerWidth;H=canvas.height=innerHeight;
+  vp={x:W/2,y:H/2};if(!parts.length)initParts();
+}
+resize();addEventListener('resize',resize);
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  const tx=mouse.active?W/2+(W/2-mouse.x)*.8:W/2;
+  const ty=mouse.active?H/2+(H/2-mouse.y)*.8:H/2;
+  vp.x+=(tx-vp.x)*.08;vp.y+=(ty-vp.y)*.08;
+  parts.forEach(p=>{
+    let pz=p.z,px=p.x,py=p.y;
+    if(mouse.down&&mouse.active){
+      const cs=FOV/Math.max(1,p.z);
+      const dx=mouse.x-(vp.x+p.x*cs),dy=mouse.y-(vp.y+p.y*cs);
+      const d=Math.sqrt(dx*dx+dy*dy),R=600;
+      if(d<R){
+        const f=((R-d)/R)**2;
+        p.z-=p.spd*(1+f*2.5);
+        p.x+=(((mouse.x-vp.x)*(p.z/FOV))-p.x)*.07*f;
+        p.y+=(((mouse.y-vp.y)*(p.z/FOV))-p.y)*.07*f;
+      }else{p.z-=p.spd;p.x+=(p.bx-p.x)*.04;p.y+=(p.by-p.y)*.04;}
+    }else{p.z-=p.spd;p.x+=(p.bx-p.x)*.04;p.y+=(p.by-p.y)*.04;}
+    if(p.z<=1){p.z=MAX_Z;p.bx=(Math.random()-.5)*W*3;p.by=(Math.random()-.5)*H*3;p.x=p.bx;p.y=p.by;pz=p.z;px=p.x;py=p.y;}
+    const s=FOV/p.z,ps=FOV/Math.max(1,pz);
+    ctx.beginPath();
+    ctx.moveTo(vp.x+px*ps,vp.y+py*ps);
+    ctx.lineTo(vp.x+p.x*s,vp.y+p.y*s);
+    ctx.strokeStyle=p.col;ctx.lineWidth=p.sz*s*2;ctx.lineCap='round';
+    ctx.globalAlpha=Math.min(1,(MAX_Z-p.z)/MAX_Z);ctx.stroke();
+  });
+  requestAnimationFrame(draw);
+}
+draw();
+addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.active=true;});
+addEventListener('mouseleave',()=>{mouse.active=false;mouse.down=false;});
+addEventListener('mousedown',e=>{if(e.button===0)mouse.down=true;});
+addEventListener('mouseup',e=>{if(e.button===0)mouse.down=false;});
+
+// ── 后端健康检查 ──
+const badge=document.getElementById('status-badge');
+const badgeText=document.getElementById('status-text');
+fetch('/api/health').then(r=>r.json()).then(()=>{
+  badge.className='status-badge ok';
+  badgeText.textContent='检测引擎已就绪';
+  badge.querySelector('svg').outerHTML='<span style="font-size:1rem">✓</span>';
+}).catch(()=>{
+  badge.className='status-badge err';
+  badgeText.textContent='后端离线，请先启动 server.py';
+  badge.querySelector('svg').outerHTML='<span style="font-size:1rem">✕</span>';
+});
+
+// ── DOM 引用 ──
+const uploadZone=document.getElementById('upload-zone');
+const fileInput=document.getElementById('file-input');
+const previewSection=document.getElementById('preview-section');
+const previewImg=document.getElementById('preview-img');
+const clearBtn=document.getElementById('clear-btn');
+const detectBtn=document.getElementById('detect-btn');
+const scanOverlay=document.getElementById('scan-overlay');
+const resultCard=document.getElementById('result-card');
+const resultIcon=document.getElementById('result-icon');
+const resultTitle=document.getElementById('result-title');
+const resultSub=document.getElementById('result-sub');
+const realVal=document.getElementById('real-val');
+const fakeVal=document.getElementById('fake-val');
+const realBar=document.getElementById('real-bar');
+const fakeBar=document.getElementById('fake-bar');
+const retryBtn=document.getElementById('retry-btn');
+
+let currentFile=null;
+
+function showPreview(file){
+  if(!file||!file.type.startsWith('image/')){alert('请上传有效的图片文件！');return;}
+  currentFile=file;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    previewImg.src=e.target.result;
+    uploadZone.style.display='none';
+    previewSection.style.display='block';
+    resultCard.style.display='none';
+    detectBtn.style.display='flex';
+    scanOverlay.style.display='none';
+    clearBtn.style.display='flex';
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearAll(){
+  currentFile=null;
+  fileInput.value='';
+  uploadZone.style.display='flex';
+  previewSection.style.display='none';
+  resultCard.style.display='none';
+}
+
+// 文件选择
+fileInput.addEventListener('change',e=>showPreview(e.target.files[0]));
+uploadZone.addEventListener('click',()=>fileInput.click());
+
+// 拖拽
+uploadZone.addEventListener('dragover',e=>{e.preventDefault();uploadZone.classList.add('drag');});
+uploadZone.addEventListener('dragleave',()=>uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop',e=>{e.preventDefault();uploadZone.classList.remove('drag');showPreview(e.dataTransfer.files[0]);});
+
+// 粘贴
+addEventListener('paste',e=>{
+  for(const item of e.clipboardData.items){
+    if(item.type.startsWith('image/')){showPreview(item.getAsFile());e.preventDefault();break;}
+  }
+});
+
+// 清除
+clearBtn.addEventListener('click',clearAll);
+retryBtn.addEventListener('click',clearAll);
+
+// ── 检测 ──
+const ICON_OK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:1.9rem;height:1.9rem"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+const ICON_AI=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:1.9rem;height:1.9rem"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+
+detectBtn.addEventListener('click',async()=>{
+  if(!currentFile)return;
+  detectBtn.disabled=true;
+  detectBtn.innerHTML=`<svg class="spin" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> 深度模型分析中…`;
+  scanOverlay.style.display='block';
+  clearBtn.style.display='none';
+
+  const fd=new FormData();
+  fd.append('image',currentFile);
+
+  try{
+    const res=await fetch('/api/detect',{method:'POST',body:fd});
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.error||'服务器错误');
+
+    // 渲染结果
+    resultCard.style.display='block';
+    resultCard.className=data.is_ai?'fake':'real';
+    // 强制重绘触发动画
+    void resultCard.offsetWidth;
+
+    resultIcon.className='result-icon '+(data.is_ai?'fake':'real');
+    resultIcon.innerHTML=data.is_ai?ICON_AI:ICON_OK;
+    resultTitle.className='result-title '+(data.is_ai?'fake':'real');
+    resultTitle.textContent=data.is_ai?'检测为 AI 生成图像':'未检测到 AI 生成痕迹';
+    resultSub.textContent=`模型置信度：${data.confidence}%  ·  引擎：CvT-13 微调模型`;
+
+    realVal.textContent=data.real_prob+'%';
+    fakeVal.textContent=data.fake_prob+'%';
+    // 概率条动画
+    realBar.style.width='0';fakeBar.style.width='0';
+    requestAnimationFrame(()=>{
+      realBar.style.width=data.real_prob+'%';
+      fakeBar.style.width=data.fake_prob+'%';
+    });
+
+    detectBtn.style.display='none';
+  }catch(err){
+    alert('检测失败：'+err.message);
+    detectBtn.disabled=false;
+    detectBtn.innerHTML='启动溯源引擎';
+    clearBtn.style.display='flex';
+  }finally{
+    scanOverlay.style.display='none';
+  }
+});
+</script>
+</body>
+</html>

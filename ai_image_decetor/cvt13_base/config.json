@@ -1,0 +1,25 @@
+{
+  "architectures": [
+    "CvtForImageClassification"
+  ],
+  "attention_drop_rate": [0.0, 0.0, 0.0],
+  "cls_token": [false, false, true],
+  "depth": [1, 2, 10],
+  "drop_rate": [0.0, 0.0, 0.0],
+  "embed_dim": [64, 192, 384],
+  "initializer_range": 0.02,
+  "kernel_qkv": [3, 3, 3],
+  "mlp_ratio": [4.0, 4.0, 4.0],
+  "model_type": "cvt",
+  "num_heads": [1, 3, 6],
+  "num_stages": 3,
+  "patch_padding": [2, 1, 1],
+  "patch_size": [7, 3, 3],
+  "patch_stride": [4, 2, 2],
+  "path_drop_rate": [0.0, 0.0, 0.1],
+  "qkv_bias": [true, true, true],
+  "qkv_projection_method": ["dw_bn", "dw_bn", "dw_bn"],
+  "stride_kv": [2, 2, 2],
+  "stride_q": [1, 1, 1],
+  "transformers_version": "4.12.0"
+}
